@@ -1,14 +1,26 @@
 name: Teste do Actions
 
-# Teste temporário (31/12/2026): só para saber se o GitHub Actions desta conta está rodando.
+# Teste temporário (31/12/2026): descobrir qual parte do workflow de publicar fica presa.
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - ".github/workflows/teste-actions.yml"
 
 jobs:
-  teste:
+  simples:
     runs-on: ubuntu-latest
     steps:
       - run: echo "ok"
+
+  fila_unica:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    steps:
+      - run: echo "ok - fila unica"
+
+  ambiente:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+    steps:
+      - run: echo "ok - ambiente"
