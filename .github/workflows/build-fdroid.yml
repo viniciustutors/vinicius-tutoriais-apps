@@ -251,3 +251,22 @@ jobs:
               gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/assets/${asset_id}"
             fi
           done < <(jq -r '.[] | [.id, .name] | @tsv' /tmp/assets-after.json)
+
+      # O GitHub desliga o agendamento depois de 60 dias sem nenhum commit.
+      # Este passo grava a data num arquivo quando o último commit já tem
+      # 40 dias ou mais, para o agendamento nunca ser desligado.
+      - name: Manter o agendamento ativo
+        shell: bash
+        run: |
+          last="$(git log -1 --format=%ct)"
+          now="$(date +%s)"
+          days=$(( (now - last) / 86400 ))
+          echo "Último commit há ${days} dia(s)."
+          if [ "$days" -ge 40 ]; then
+            date -u +"%Y-%m-%d" > .ultima-atividade
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add .ultima-atividade
+            git commit -m "Manter atualização automática ativa"
+            git push
+          fi

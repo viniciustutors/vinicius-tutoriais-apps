@@ -60,6 +60,30 @@ def release_for(owner, project, app, pattern):
         f"com {pattern.pattern!r}. Releases verificadas: " + " | ".join(recent)
     )
 
+OWN_REPO = os.environ.get("GITHUB_REPOSITORY", "viniciustutors/vinicius-tutoriais-apps")
+PAGES_STATE_URL = "https://viniciustutors.github.io/vinicius-tutoriais-apps/build-state.json"
+
+def safe_name(name):
+    return re.sub(r"[^A-Za-z0-9._-]+","-",name).strip("-")
+
+def load_mirror_assets():
+    """APKs já publicados no nosso espelho (Release 'repo')."""
+    try:
+        rel = gh_get(f"https://api.github.com/repos/{OWN_REPO}/releases/tags/repo")
+        return gh_get(f"https://api.github.com/repos/{OWN_REPO}/releases/{rel['id']}/assets?per_page=100")
+    except Exception as exc:
+        print(f"::warning::Espelho de APKs indisponível: {exc}")
+        return []
+
+def load_previous_state():
+    """Última lista publicada, para saber a versão dos apps mantidos."""
+    try:
+        r = requests.get(PAGES_STATE_URL, timeout=30); r.raise_for_status()
+        return {x.get("apk"): x for x in r.json()}
+    except Exception as exc:
+        print(f"::warning::Lista publicada anterior indisponível: {exc}")
+        return {}
+
 def clean_markdown(text, max_chars=1800):
     if not text: return ""
     text = re.sub(r"~~~.*?~~~", "", text, flags=re.S)
@@ -187,6 +211,9 @@ def main():
     seen_packages={}
     plans=[]
     errors=[]
+    kept=[]
+    mirror_assets=load_mirror_assets()
+    previous_state=load_previous_state()
 
     print("Pré-validando releases e APKs dos aplicativos...")
 
@@ -235,8 +262,33 @@ def main():
             print(f"[OK] {name}: {release.get('tag_name')} -> {asset.get('name')}")
 
         except Exception as exc:
-            errors.append(f"{name}: {exc}")
-            print(f"[ERRO] {name}: {exc}")
+            # A fonte original falhou (projeto apagado, renomeado, sem APK...).
+            # Se já publicamos esse app antes, mantém a última versão guardada
+            # no espelho em vez de derrubar a atualização de todos os outros.
+            prefix=safe_name(name)+"__"
+            saved=[a for a in mirror_assets if a.get("name","").startswith(prefix)]
+            if saved:
+                asset=dict(saved[0])
+                full_name=asset["name"]
+                asset["name"]=full_name[len(prefix):]
+                old=previous_state.get(full_name,{})
+                release={"tag_name":old.get("release") or "versão mantida","html_url":"","prerelease":False}
+                plans.append((app,name,"","",{},release,asset))
+                kept.append(f"{name}: {exc}")
+                print(f"::warning::{name}: fonte original indisponível ({exc}). Mantendo a última versão publicada: {full_name}")
+            else:
+                errors.append(f"{name}: {exc}")
+                print(f"[ERRO] {name}: {exc}")
+
+    summary_file=os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary_file and (kept or errors):
+        with open(summary_file,"a",encoding="utf-8") as f:
+            if kept:
+                f.write("## Apps mantidos na versão antiga (fonte original fora do ar)\n\n")
+                for k in kept: f.write(f"- {k}\n")
+            if errors:
+                f.write("\n## Apps com erro (sem cópia guardada)\n\n")
+                for e in errors: f.write(f"- {e}\n")
 
     if errors:
         print("\nPré-validação encontrou problemas:")
@@ -250,7 +302,7 @@ def main():
     print(f"\nPré-validação concluída: {len(plans)} aplicativos prontos. Iniciando downloads...")
 
     for app,name,owner,project,repo_info,release,asset in plans:
-        safe=re.sub(r"[^A-Za-z0-9._-]+","-",name).strip("-")
+        safe=safe_name(name)
         dest=REPO_DIR/f"{safe}__{asset['name']}"
 
         print(
@@ -320,7 +372,7 @@ def main():
             release,
             dest,
             tech,
-            read_repo_readme(owner,project),
+            read_repo_readme(owner,project) if owner else "",
         )
         states.append(state)
 
