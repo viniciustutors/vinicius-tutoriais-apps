@@ -1,0 +1,14 @@
+name: Teste do Actions
+
+# Teste temporário (31/12/2026): só para saber se o GitHub Actions desta conta está rodando.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/teste-actions.yml"
+
+jobs:
+  teste:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "ok"
