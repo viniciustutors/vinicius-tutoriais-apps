@@ -1,26 +1,32 @@
 name: Teste do Actions
 
-# Teste temporário (31/12/2026): descobrir qual parte do workflow de publicar fica presa.
+# Teste temporário (31/12/2026): mesmo cabeçalho do workflow de publicar, sem publicar nada.
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
 jobs:
-  simples:
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo "ok"
-
-  fila_unica:
-    runs-on: ubuntu-latest
-    concurrency:
-      group: github-pages
-      cancel-in-progress: false
-    steps:
-      - run: echo "ok - fila unica"
-
-  ambiente:
-    runs-on: ubuntu-latest
+  publicar:
     environment:
       name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
     steps:
-      - run: echo "ok - ambiente"
+      - name: Baixar projeto
+        uses: actions/checkout@v6
+      - name: Conferir chave secreta
+        shell: bash
+        run: |
+          if [ -z "${{ secrets.FDROID_SIGNING_BUNDLE_B64 }}" ]; then
+            echo "::error::Secret não encontrado."
+            exit 1
+          fi
+          echo "ok - cabecalho igual ao de publicar"
